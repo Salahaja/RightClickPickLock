@@ -71,25 +71,47 @@ hl:SetTexture("Interface\\Buttons\\ButtonHilight-Square")
 hl:SetBlendMode("ADD")
 hl:SetVertexColor(1, 0.85, 0.2, 0.8)
 
+-- The "Will not be traded" slot on the other player's side of the trade window.
+local TRADE_SLOT = TRADE_ENCHANT_SLOT or 7
+
+local function TradeSlotIsLocked()
+	if not GetTradeTargetItemLink or not GetTradeTargetItemLink(TRADE_SLOT) then return false end
+	scanner:SetOwner(WorldFrame, "ANCHOR_NONE")
+	scanner:ClearLines()
+	scanner:SetTradeTargetItem(TRADE_SLOT)
+	local locked = TooltipSaysLocked(scanner)
+	scanner:Hide()
+	return locked
+end
+
 local function HideOverlay()
 	if InCombatLockdown() then return end
 	overlay:Hide()
 	overlay:ClearAllPoints()
 	overlay:SetParent(UIParent)
-	overlay.bag, overlay.slot = nil, nil
+	overlay.bag, overlay.slot, overlay.trade = nil, nil, nil
 end
 
-local function ShowOverlay(owner, bag, slot)
+-- bag/slot for a bag item, or trade = true for the trade window slot.
+local function ShowOverlay(owner, bag, slot, trade)
 	if InCombatLockdown() then return end
 	local spell = PickLockName()
 	if not spell then return end
-	overlay.bag, overlay.slot = bag, slot
-	overlay:SetParent(owner) -- hides automatically when the bag closes
+	local target
+	if trade then
+		local name = owner:GetName()
+		if not name then return end
+		target = "/click " .. name -- puts the spell on the item in that trade slot
+	else
+		target = "/use " .. bag .. " " .. slot
+	end
+	overlay.bag, overlay.slot, overlay.trade = bag, slot, trade
+	overlay:SetParent(owner) -- hides automatically when the bag/trade window closes
 	overlay:ClearAllPoints()
 	overlay:SetAllPoints(owner)
 	overlay:SetFrameStrata(owner:GetFrameStrata())
 	overlay:SetFrameLevel(owner:GetFrameLevel() + 10)
-	overlay:SetAttribute("macrotext2", "/cast " .. spell .. "\n/use " .. bag .. " " .. slot)
+	overlay:SetAttribute("macrotext2", "/cast " .. spell .. "\n" .. target)
 	if not overlay.SetPassThroughButtons then
 		overlay:SetAttribute("clickbutton", owner)
 	end
@@ -97,9 +119,13 @@ local function ShowOverlay(owner, bag, slot)
 end
 
 overlay:SetScript("OnEnter", function(self)
-	if not self.bag then return end
+	if not (self.bag or self.trade) then return end
 	GameTooltip:SetOwner(self, "ANCHOR_RIGHT")
-	GameTooltip:SetBagItem(self.bag, self.slot)
+	if self.trade then
+		GameTooltip:SetTradeTargetItem(TRADE_SLOT)
+	else
+		GameTooltip:SetBagItem(self.bag, self.slot)
+	end
 	GameTooltip:AddLine("Right-click: " .. (PickLockName() or "Pick Lock"), 1, 0.82, 0)
 	GameTooltip:Show()
 end)
@@ -118,6 +144,16 @@ hooksecurefunc(GameTooltip, "SetBagItem", function(tip, bag, slot)
 	if MerchantFrame and MerchantFrame:IsShown() then return end -- keep right-click = sell
 	if not TooltipSaysLocked(tip) then return end
 	ShowOverlay(owner, bag, slot)
+end)
+
+-- Same for a locked box someone put in the "Will not be traded" slot.
+hooksecurefunc(GameTooltip, "SetTradeTargetItem", function(tip, index)
+	if index ~= TRADE_SLOT or InCombatLockdown() then return end
+	local owner = tip:GetOwner()
+	if not owner or owner == overlay or overlay:IsShown() then return end
+	if not KnowsPickLock() then return end
+	if not TooltipSaysLocked(tip) then return end
+	ShowOverlay(owner, nil, nil, true)
 end)
 
 -- Auto-open: remember which box we started picking, and once Pick Lock
@@ -181,10 +217,18 @@ if not pcall(events.RegisterEvent, events, "BAG_UPDATE_DELAYED") then
 end
 events:RegisterEvent("PLAYER_REGEN_DISABLED")
 events:RegisterEvent("MERCHANT_SHOW")
+events:RegisterEvent("TRADE_TARGET_ITEM_CHANGED")
+events:RegisterEvent("TRADE_CLOSED")
 events:SetScript("OnEvent", function(_, event)
 	if not overlay:IsShown() then return end
-	if event:find("^BAG_UPDATE") and overlay.bag and SlotIsLocked(overlay.bag, overlay.slot) then
-		return
+	if event == "PLAYER_REGEN_DISABLED" or event == "TRADE_CLOSED" then
+		HideOverlay()
+	elseif overlay.trade then
+		-- Trade slot: hide once the box there is unlocked or swapped out.
+		if event == "TRADE_TARGET_ITEM_CHANGED" and not TradeSlotIsLocked() then HideOverlay() end
+	elseif event == "MERCHANT_SHOW" then
+		HideOverlay()
+	elseif event:find("^BAG_UPDATE") and overlay.bag and not SlotIsLocked(overlay.bag, overlay.slot) then
+		HideOverlay()
 	end
-	HideOverlay()
 end)
