@@ -13,4 +13,4 @@ A WoW Forever addon for rogues: right-click a locked lockbox in your bags to cas
 
 ## Install
 
-Put the `RightClickPickLock` folder in `World of Warcraft\_forever_\Interface\AddOns\`, then `/reload`.
+Download `RightClickPickLock-1.0.0.zip` from the [Releases](https://github.com/Salahaja/RightClickPickLock/releases) page and extract it into `World of Warcraft\_forever_\Interface\AddOns\`. You should end up with `Interface\AddOns\RightClickPickLock\RightClickPickLock.toc`. Then restart the game fully: a new addon isn't picked up by `/reload`.
