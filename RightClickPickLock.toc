@@ -1,6 +1,6 @@
 ## Interface: 16001
 ## Title: Right-Click Pick Lock
 ## Notes: Rogues: right-click a locked lockbox in your bags to cast Pick Lock on it.
-## Version: 1.0.0
+## Version: 1.1.2
 
 RightClickPickLock.lua
